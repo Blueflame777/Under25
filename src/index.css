@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-yellow px-4 py-2 font-semibold text-black transition hover:brightness-95 disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 dark:border-gray-700 px-4 py-2 font-medium transition hover:bg-gray-100 dark:hover:bg-gray-800;
+  }
+  .input-field {
+    @apply w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-brand-dark px-3 py-2 text-sm focus:border-brand-yellow focus:outline-none;
+  }
+}
