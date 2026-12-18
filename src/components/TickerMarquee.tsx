@@ -15,7 +15,7 @@ export const TickerMarquee: React.FC = () => {
   const repeated = [...ITEMS, ...ITEMS];
 
   return (
-    <div className="w-full overflow-hidden bg-[#FF5500] text-[#0A0A0A] border-y-2 border-white py-3.5 -rotate-1 my-10 select-none">
+    <div className="w-full overflow-hidden bg-[#FF5500] text-[#0A0A0A] border-y-2 border-[#0A0A0A] dark:border-white py-3.5 -rotate-1 my-10 select-none transition-colors duration-300">
       <div className="u25-marquee-track gap-8 font-display font-extrabold text-base sm:text-xl tracking-wide">
         {repeated.map((text, idx) => (
           <span key={idx} className="flex items-center gap-8 whitespace-nowrap">

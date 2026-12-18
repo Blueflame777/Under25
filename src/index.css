@@ -2,56 +2,93 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Under25 IIIT Kottayam — Black / White / Orange Design System */
+/* Under25 IIIT Kottayam — Dual-Theme Neo-Brutalist Design System */
 :root {
   --u25-orange: #ff5500;
   --u25-orange-bright: #ff7a1a;
   --u25-black: #0a0a0a;
   --u25-surface: #141414;
   --u25-white: #ffffff;
+  --u25-paper: #faf8f5;
 }
 
+/* LIGHT MODE ("Campus Zine" Dot-Grid Canvas) */
 body {
   font-family: 'Space Grotesk', sans-serif;
-  background-color: #0a0a0a;
-  color: #ffffff;
+  background-color: var(--u25-paper);
+  color: var(--u25-black);
   background-image:
-    radial-gradient(circle at 12% 10%, rgba(255, 85, 0, 0.16), transparent 36%),
-    radial-gradient(circle at 88% 85%, rgba(255, 85, 0, 0.12), transparent 38%);
+    radial-gradient(rgba(10, 10, 10, 0.13) 1px, transparent 1px),
+    radial-gradient(circle at 12% 8%, rgba(255, 85, 0, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 85%, rgba(255, 85, 0, 0.1), transparent 38%);
+  background-size: 24px 24px, 100% 100%, 100% 100%;
   background-attachment: fixed;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* DARK MODE ("Electric Night" Canvas) */
+.dark body {
+  background-color: var(--u25-black);
+  color: var(--u25-white);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(255, 85, 0, 0.18), transparent 36%),
+    radial-gradient(circle at 88% 85%, rgba(255, 85, 0, 0.13), transparent 38%);
+  background-size: 100% 100%, 100% 100%;
 }
 
 .font-display {
   font-family: 'Syne', sans-serif;
 }
 
-/* Interactive Neo-Brutalist Card (Orange Hard Shadow) */
+/* Interactive Neo-Brutalist Card:
+   - Light Mode: crisp black shadow snaps to Electric Orange on hover
+   - Dark Mode: white outline with bold orange shadow */
 .u25-card {
-  border: 2px solid #ffffff;
-  box-shadow: 6px 6px 0px #ff5500;
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+  border: 2px solid #0a0a0a;
+  box-shadow: 6px 6px 0px #0a0a0a;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    background-color 0.3s ease,
+    border-color 0.3s ease;
 }
 .u25-card:hover {
+  transform: translate(-4px, -4px) rotate(-0.35deg);
+  box-shadow: 10px 10px 0px #ff5500;
+}
+
+.dark .u25-card {
+  border: 2px solid #ffffff;
+  box-shadow: 6px 6px 0px #ff5500;
+}
+.dark .u25-card:hover {
   transform: translate(-4px, -4px);
   box-shadow: 10px 10px 0px #ff5500;
 }
 
-/* Light/Orange Variant Card (Black Hard Shadow) */
+/* High-Contrast Accent Card (Black Hard Shadow) */
 .u25-card-darkshadow {
   border: 2px solid #0a0a0a;
   box-shadow: 6px 6px 0px #0a0a0a;
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    background-color 0.3s ease;
 }
 .u25-card-darkshadow:hover {
   transform: translate(-4px, -4px) rotate(-0.5deg);
   box-shadow: 10px 10px 0px #0a0a0a;
 }
 
-/* Pop-out Orange Button */
+/* Pop-out Tactile Button */
 .u25-btn {
   border: 2px solid #0a0a0a;
   box-shadow: 4px 4px 0px #0a0a0a;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 .u25-btn:hover {
   transform: translate(-2px, -2px);
@@ -70,6 +107,10 @@ body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  transition: transform 0.2s ease;
+}
+.u25-sticker:hover {
+  transform: rotate(0deg) scale(1.04);
 }
 
 /* Infinite Scrolling Marquee */
@@ -88,12 +129,12 @@ body {
 
 @layer utilities {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-yellow px-4 py-2 font-semibold text-black transition hover:brightness-95 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0A0A0A] bg-[#FF5500] px-4 py-2 font-bold text-[#0A0A0A] shadow-[3px_3px_0px_#0A0A0A] transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-[#0A0A0A] hover:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A] disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 dark:border-gray-700 px-4 py-2 font-medium transition hover:bg-gray-100 dark:hover:bg-gray-800;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0A0A0A] dark:border-white/25 bg-white dark:bg-[#141414] px-4 py-2 font-semibold text-[#0A0A0A] dark:text-white transition hover:border-[#FF5500] hover:bg-[#FF5500]/10;
   }
   .input-field {
-    @apply w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-brand-dark px-3 py-2 text-sm focus:border-brand-yellow focus:outline-none;
+    @apply w-full rounded-xl border-2 border-[#0A0A0A]/25 dark:border-white/25 bg-white dark:bg-[#141414] px-3 py-2 text-sm text-[#0A0A0A] dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:border-[#FF5500] focus:outline-none;
   }
 }
