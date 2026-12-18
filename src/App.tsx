@@ -27,7 +27,7 @@ export const App: React.FC = () => {
             <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <img
-                  src="/images/u25-logo.jpg"
+                  src="C:\Users\shyam\Downloads\749119670_17891463324573823_7948299138702082013_n (1).jpg"
                   alt="Under25 IIIT Kottayam"
                   className="w-10 h-10 rounded-full object-cover border-2 border-[#FF5500]"
                 />
