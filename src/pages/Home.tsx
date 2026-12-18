@@ -122,7 +122,7 @@ export const Home: React.FC = () => {
             ) : (
               <div className="hidden md:flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/25 bg-[#0A0A0A]/60 p-6 text-center w-64">
                 <img
-                  src="C:\Users\shyam\Downloads\749119670_17891463324573823_7948299138702082013_n (1).jpg"
+                  src="https://drive.google.com/file/d/1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt/view?usp=drive_link"
                   alt="Under25 IIIT Kottayam"
                   className="h-28 w-28 rounded-full object-cover border-2 border-[#FF5500] mb-3"
                 />

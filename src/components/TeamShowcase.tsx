@@ -68,7 +68,7 @@ export const TeamShowcase: React.FC = () => {
         <div className="lg:col-span-7 relative group">
           <div className="u25-card bg-white p-2.5 rounded-2xl overflow-hidden">
             <img
-              src="C:\Users\shyam_ezhahc2\Downloads\0Y4A8434.JPG"
+              src="https://drive.google.com/file/d/1DvS9wEH3xXF2UAiYeaLPsO4BFhQJ3gGt/view?usp=drive_link"
               alt="Under25 Club IIIT Kottayam Team"
               className="w-full h-[290px] sm:h-[380px] object-cover rounded-xl transition-transform duration-500 group-hover:scale-[1.03]"
             />
