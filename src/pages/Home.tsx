@@ -122,10 +122,11 @@ export const Home: React.FC = () => {
             ) : (
               <div className="hidden md:flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/25 bg-[#0A0A0A]/60 p-6 text-center w-64">
                 <img
-                  src="https://drive.google.com/file/d/1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt/view?usp=drive_link"
-                  alt="Under25 IIIT Kottayam"
-                  className="h-28 w-28 rounded-full object-cover border-2 border-[#FF5500] mb-3"
-                />
+  src="https://drive.google.com/thumbnail?id=1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt&sz=w1000"
+  alt="Under25 IIIT Kottayam"
+  referrerPolicy="no-referrer"
+  className="h-28 w-28 rounded-full object-cover border-2 border-[#FF5500] mb-3"
+/>
                 <span className="font-display text-sm font-extrabold tracking-wide text-white">
                   MAKE CULTURE.
                 </span>

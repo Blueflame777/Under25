@@ -26,11 +26,12 @@ export const App: React.FC = () => {
           <footer className="border-t-2 border-white/15 bg-[#0A0A0A] py-8 px-4 mt-12">
             <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <img
-                  src="https://drive.google.com/file/d/1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt/view?usp=drive_link"
-                  alt="Under25 IIIT Kottayam"
-                  className="w-10 h-10 rounded-full object-cover border-2 border-[#FF5500]"
-                />
+               <img
+  src="https://drive.google.com/thumbnail?id=1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt&sz=w1000"
+  alt="Under25 IIIT Kottayam"
+  referrerPolicy="no-referrer"
+  className="w-10 h-10 rounded-full object-cover border-2 border-[#FF5500]"
+/>
                 <div>
                   <p className="font-display font-extrabold text-sm tracking-wide text-white">
                     UNDER25 CLUB • <span className="text-[#FF5500]">IIIT KOTTAYAM</span>

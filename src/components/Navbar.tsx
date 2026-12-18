@@ -16,9 +16,11 @@ export const Navbar: React.FC = () => {
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
         <Link to="/" className="flex items-center gap-2 font-black tracking-tight text-xl">
           <img
-         src="https://drive.google.com/file/d/1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt/view?usp=drive_link"
-        alt="Under25 Logo"
-        className="w-9 h-9 rounded-full object-cover border-2 border-[#FF5500]"  />
+  src="https://drive.google.com/thumbnail?id=1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt&sz=w1000"
+  alt="Under25 Logo"
+  referrerPolicy="no-referrer"
+  className="w-9 h-9 rounded-full object-cover border-2 border-[#FF5500]"
+/>
         <span className="rounded bg-brand-yellow px-2 py-0.5 text-black">U25</span>
         <span>IIIT Kottayam</span>
         </Link>
