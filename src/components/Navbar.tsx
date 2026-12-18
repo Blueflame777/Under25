@@ -15,8 +15,12 @@ export const Navbar: React.FC = () => {
     <header className="sticky top-0 z-40 border-b border-gray-200 dark:border-gray-800 bg-white/90 dark:bg-brand-dark/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
         <Link to="/" className="flex items-center gap-2 font-black tracking-tight text-xl">
-          <span className="rounded bg-brand-yellow px-2 py-0.5 text-black">U25</span>
-          <span>IIIT Kottayam</span>
+          <img
+         src="C:\Users\shyam\Downloads\749119670_17891463324573823_7948299138702082013_n (1).jpg"
+        alt="Under25 Logo"
+        className="w-9 h-9 rounded-full object-cover border-2 border-[#FF5500]"  />
+        <span className="rounded bg-brand-yellow px-2 py-0.5 text-black">U25</span>
+        <span>IIIT Kottayam</span>
         </Link>
 
         <nav className="flex items-center gap-3">

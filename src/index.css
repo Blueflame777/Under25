@@ -2,6 +2,90 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Under25 IIIT Kottayam — Black / White / Orange Design System */
+:root {
+  --u25-orange: #ff5500;
+  --u25-orange-bright: #ff7a1a;
+  --u25-black: #0a0a0a;
+  --u25-surface: #141414;
+  --u25-white: #ffffff;
+}
+
+body {
+  font-family: 'Space Grotesk', sans-serif;
+  background-color: #0a0a0a;
+  color: #ffffff;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(255, 85, 0, 0.16), transparent 36%),
+    radial-gradient(circle at 88% 85%, rgba(255, 85, 0, 0.12), transparent 38%);
+  background-attachment: fixed;
+}
+
+.font-display {
+  font-family: 'Syne', sans-serif;
+}
+
+/* Interactive Neo-Brutalist Card (Orange Hard Shadow) */
+.u25-card {
+  border: 2px solid #ffffff;
+  box-shadow: 6px 6px 0px #ff5500;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.u25-card:hover {
+  transform: translate(-4px, -4px);
+  box-shadow: 10px 10px 0px #ff5500;
+}
+
+/* Light/Orange Variant Card (Black Hard Shadow) */
+.u25-card-darkshadow {
+  border: 2px solid #0a0a0a;
+  box-shadow: 6px 6px 0px #0a0a0a;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.u25-card-darkshadow:hover {
+  transform: translate(-4px, -4px) rotate(-0.5deg);
+  box-shadow: 10px 10px 0px #0a0a0a;
+}
+
+/* Pop-out Orange Button */
+.u25-btn {
+  border: 2px solid #0a0a0a;
+  box-shadow: 4px 4px 0px #0a0a0a;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.u25-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px #0a0a0a;
+}
+.u25-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #0a0a0a;
+}
+
+/* Tilted Sticker Badge */
+.u25-sticker {
+  display: inline-block;
+  border: 2px solid #0a0a0a;
+  box-shadow: 3px 3px 0px #0a0a0a;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Infinite Scrolling Marquee */
+@keyframes u25-marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.u25-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: u25-marquee 24s linear infinite;
+}
+.u25-marquee-track:hover {
+  animation-play-state: paused;
+}
+
 @layer utilities {
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-yellow px-4 py-2 font-semibold text-black transition hover:brightness-95 disabled:opacity-50;
