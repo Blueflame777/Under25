@@ -1,47 +1,36 @@
-export interface Profile {
-  id: string;
-  email: string;
-  full_name: string;
-  avatar_url: string | null;
-  batch_year: string | null;
-  is_admin: boolean;
-}
+export type UserRole = 'member' | 'editor' | 'admin' | 'super_admin';
 
 export type TeamCategory =
-  | 'Fellow'
   | 'Faculty Advisor'
+  | 'Fellow'
   | 'Head'
   | 'Lead'
   | 'Sublead'
   | 'Crew';
 
-export interface TeamMember {
+export interface UserProfile {
   id: string;
-  name: string;
-  role_title: string;
-  category: TeamCategory;
-  photo_url: string | null;
-  academic_year: string;
-  display_order: number;
+  email: string;
+  full_name: string;
+  is_admin: boolean;
+  role?: UserRole;
 }
 
-export interface CustomFormField {
-  id: string;
-  label: string;
-  type: 'text' | 'number' | 'select' | 'url';
-  required: boolean;
-  options?: string[];
-}
-
-export interface ImportantLink {
+export interface EventLink {
   label: string;
   url: string;
 }
 
-export interface PointOfContact {
+export interface EventWinner {
+  position: string;
   name: string;
-  role: string;
-  phone: string;
+  details?: string;
+}
+
+export interface EventMedia {
+  type: 'photo' | 'video' | 'album';
+  url: string;
+  caption?: string;
 }
 
 export interface EventItem {
@@ -49,54 +38,56 @@ export interface EventItem {
   title: string;
   description: string;
   category: string;
-  poster_url: string | null;
   event_date: string;
   venue: string;
-  registration_open: boolean;
-  is_competition: boolean;
-  custom_fields: CustomFormField[];
-  important_links: ImportantLink[];
-  pocs: PointOfContact[];
-  created_at: string;
+  poster_url?: string | null;
+  registration_open?: boolean;
+  status?: 'auto' | 'upcoming' | 'live' | 'past';
+  important_links?: EventLink[];
+  winners?: EventWinner[];
+  media_gallery?: EventMedia[];
+  created_at?: string;
 }
 
-export interface Registration {
+export interface TeamMember {
   id: string;
-  event_id: string;
-  user_id: string;
-  responses: Record<string, string>;
-  check_in_code: string;
-  checked_in: boolean;
-  created_at: string;
-  profiles?: Pick<Profile, 'full_name' | 'email'>;
-  events?: Pick<EventItem, 'id' | 'title' | 'event_date' | 'venue'>;
-}
-
-export interface EventComment {
-  id: string;
-  event_id: string;
-  user_id: string;
-  content: string;
-  created_at: string;
-  profiles?: Pick<Profile, 'full_name' | 'avatar_url'>;
-}
-
-export interface GalleryPhoto {
-  id: string;
-  event_id: string;
-  uploaded_by: string;
-  image_url: string;
-  caption: string | null;
-  created_at: string;
-  profiles?: Pick<Profile, 'full_name'>;
-}
-
-export interface EventWinner {
-  id: string;
-  event_id: string;
   name: string;
-  year: string;
-  position: string;
-  photo_url: string | null;
+  role_title: string;
+  category: TeamCategory;
+  wing?: string | null;
+  department?: string | null;
+  badge?: string | null;
+  photo_url?: string | null;
   display_order: number;
 }
+
+export interface SiteSettings {
+  id: number;
+  announcement_text: string;
+  hero_badge: string;
+  hero_tagline: string;
+  group_photo_url: string;
+  logo_url: string;
+  instagram_url: string;
+  instagram_handle: string;
+  stat_wings: string;
+  stat_teams: string;
+  stat_builders: string;
+}
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  id: 1,
+  announcement_text: '',
+  hero_badge: 'Official Campus Portal',
+  hero_tagline:
+    'Discover campus summits, creative workshops, competitions, galleries, and community memories—built by students, exclusively for IIIT Kottayam.',
+  group_photo_url:
+    'https://drive.google.com/thumbnail?id=1DvS9wEH3xXF2UAiYeaLPsO4BFhQJ3gGt&sz=w1600',
+  logo_url:
+    'https://drive.google.com/thumbnail?id=1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt&sz=w1000',
+  instagram_url: 'https://instagram.com/under25iiitk',
+  instagram_handle: '@under25iiitk',
+  stat_wings: '2',
+  stat_teams: '9',
+  stat_builders: '50+',
+};

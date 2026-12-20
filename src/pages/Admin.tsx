@@ -1,550 +1,1216 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Plus, Trash2, CheckCircle, XCircle } from 'lucide-react';
-import { exportRegistrationsCSV, supabase, uploadImage } from '../lib/supabase';
-import { useAuth } from '../context/AuthContext';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  CustomFormField,
+  Calendar,
+  ExternalLink,
+  Image as ImageIcon,
+  Link2,
+  LogOut,
+  Pencil,
+  Plus,
+  Save,
+  Settings,
+  Shield,
+  Trash2,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import {
+  DEFAULT_SITE_SETTINGS,
   EventItem,
+  EventLink,
+  EventMedia,
   EventWinner,
-  ImportantLink,
-  PointOfContact,
-  Profile,
-  Registration,
+  SiteSettings,
   TeamCategory,
   TeamMember,
+  UserProfile,
+  UserRole,
 } from '../types/database';
+import { resolveEventStatus, toDirectImageUrl } from '../utils/media';
 
-type Tab = 'events' | 'registrations' | 'winners' | 'team' | 'admins';
+type AdminTab = 'events' | 'team' | 'content' | 'access';
+
+const EMPTY_EVENT_FORM = {
+  title: '',
+  category: 'Summit',
+  status: 'auto' as 'auto' | 'upcoming' | 'live' | 'past',
+  event_date: '',
+  venue: '',
+  poster_url: '',
+  description: '',
+  important_links: [] as EventLink[],
+  winners: [] as EventWinner[],
+  media_gallery: [] as EventMedia[],
+};
+
+const EMPTY_TEAM_FORM = {
+  name: '',
+  role_title: '',
+  category: 'Crew' as TeamCategory,
+  wing: 'Operations',
+  department: 'Events',
+  badge: '',
+  photo_url: '',
+  display_order: 10,
+};
+
+const toDateTimeLocal = (iso: string) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+};
 
 export const Admin: React.FC = () => {
-  const { profile } = useAuth();
-  const [tab, setTab] = useState<Tab>('events');
+  const navigate = useNavigate();
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [currentRole, setCurrentRole] = useState<UserRole>('member');
+  const [adminName, setAdminName] = useState('Admin');
 
+  const [tab, setTab] = useState<AdminTab>('events');
+  const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Data states
   const [events, setEvents] = useState<EventItem[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
-  const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [users, setUsers] = useState<UserProfile[]>([]);
 
-  // Event Form State
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Summit');
-  const [eventDate, setEventDate] = useState('');
-  const [venue, setVenue] = useState('');
-  const [posterUrl, setPosterUrl] = useState('');
-  const [regOpen, setRegOpen] = useState(true);
-  const [isCompetition, setIsCompetition] = useState(false);
-  const [customFields, setCustomFields] = useState<CustomFormField[]>([]);
-  const [links, setLinks] = useState<ImportantLink[]>([]);
-  const [pocs, setPocs] = useState<PointOfContact[]>([]);
+  // Event form state
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventForm, setEventForm] = useState(EMPTY_EVENT_FORM);
+  const [savingEvent, setSavingEvent] = useState(false);
 
-  // Registrations State
-  const [selectedEventId, setSelectedEventId] = useState('');
-  const [registrations, setRegistrations] = useState<Registration[]>([]);
+  // Team form state
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [teamForm, setTeamForm] = useState(EMPTY_TEAM_FORM);
+  const [savingTeam, setSavingTeam] = useState(false);
 
-  // Winners State
-  const [winners, setWinners] = useState<EventWinner[]>([]);
-  const [wName, setWName] = useState('');
-  const [wYear, setWYear] = useState('2nd Year');
-  const [wPosition, setWPosition] = useState('1st Place');
-  const [wPhoto, setWPhoto] = useState('');
+  // Content saving state
+  const [savingContent, setSavingContent] = useState(false);
 
-  // Team Form State
-  const [tName, setTName] = useState('');
-  const [tRole, setTRole] = useState('');
-  const [tCat, setTCat] = useState<TeamCategory>('Crew');
-  const [tYear, setTYear] = useState('2026-27');
-  const [tOrder, setTOrder] = useState(1);
-  const [tPhoto, setTPhoto] = useState('');
+  const canDelete = currentRole === 'admin' || currentRole === 'super_admin';
+  const isSuperAdmin = currentRole === 'super_admin';
 
-  const loadBase = async () => {
-    const [eRes, tRes, pRes] = await Promise.all([
+  const flash = (type: 'ok' | 'err', text: string) => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice(null), 4000);
+  };
+
+  const loadAllData = async (role: UserRole) => {
+    const [evRes, tmRes, setRes] = await Promise.all([
       supabase.from('events').select('*').order('event_date', { ascending: false }),
-      supabase.from('team_members').select('*').order('display_order'),
-      supabase.from('profiles').select('*').order('full_name'),
+      supabase.from('team_members').select('*').order('display_order', { ascending: true }),
+      supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
     ]);
-    if (eRes.data) {
-      setEvents(eRes.data as EventItem[]);
-      if (!selectedEventId && eRes.data[0]) setSelectedEventId(eRes.data[0].id);
+
+    if (evRes.data) setEvents(evRes.data as EventItem[]);
+    if (tmRes.data) setTeam(tmRes.data as TeamMember[]);
+    if (setRes.data) setSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...setRes.data });
+
+    if (role === 'super_admin') {
+      const { data: profs } = await supabase
+        .from('profiles')
+        .select('id, email, full_name, is_admin, role')
+        .order('full_name', { ascending: true });
+      if (profs) setUsers(profs as UserProfile[]);
     }
-    if (tRes.data) setTeam(tRes.data as TeamMember[]);
-    if (pRes.data) setAllProfiles(pRes.data as Profile[]);
   };
 
   useEffect(() => {
-    loadBase();
-  }, []);
+    const init = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-  useEffect(() => {
-    if (!selectedEventId) return;
-    supabase
-      .from('registrations')
-      .select('*, profiles(full_name, email)')
-      .eq('event_id', selectedEventId)
-      .order('created_at', { ascending: false })
-      .then(({ data }) => setRegistrations((data as Registration[]) || []));
+      if (!user) {
+        navigate('/admin/login', { replace: true });
+        return;
+      }
 
-    supabase
-      .from('event_winners')
-      .select('*')
-      .eq('event_id', selectedEventId)
-      .order('display_order')
-      .then(({ data }) => setWinners((data as EventWinner[]) || []));
-  }, [selectedEventId]);
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('full_name, is_admin, role')
+        .eq('id', user.id)
+        .single();
 
-  if (!profile?.is_admin) {
-    return <div className="p-12 text-center font-bold text-red-500">Admin access required.</div>;
-  }
+      const resolvedRole: UserRole =
+        prof?.role && prof.role !== 'member'
+          ? (prof.role as UserRole)
+          : prof?.is_admin
+          ? 'super_admin'
+          : 'member';
+
+      if (resolvedRole === 'member') {
+        navigate('/admin/login', { replace: true });
+        return;
+      }
+
+      setCurrentRole(resolvedRole);
+      setAdminName(prof?.full_name || user.email || 'Admin');
+      await loadAllData(resolvedRole);
+      setCheckingAuth(false);
+    };
+
+    init();
+  }, [navigate]);
+
+  // --- EVENT HANDLERS ---
+  const startEditEvent = (ev: EventItem) => {
+    setEditingEventId(ev.id);
+    setEventForm({
+      title: ev.title,
+      category: ev.category || 'Summit',
+      status: ev.status || 'auto',
+      event_date: toDateTimeLocal(ev.event_date),
+      venue: ev.venue || '',
+      poster_url: ev.poster_url || '',
+      description: ev.description || '',
+      important_links: Array.isArray(ev.important_links) ? ev.important_links : [],
+      winners: Array.isArray(ev.winners) ? ev.winners : [],
+      media_gallery: Array.isArray(ev.media_gallery) ? ev.media_gallery : [],
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const resetEventForm = () => {
-    setEditingId(null);
-    setTitle('');
-    setDescription('');
-    setCategory('Summit');
-    setEventDate('');
-    setVenue('');
-    setPosterUrl('');
-    setRegOpen(true);
-    setIsCompetition(false);
-    setCustomFields([]);
-    setLinks([]);
-    setPocs([]);
+    setEditingEventId(null);
+    setEventForm(EMPTY_EVENT_FORM);
   };
 
-  const editEvent = (ev: EventItem) => {
-    setEditingId(ev.id);
-    setTitle(ev.title);
-    setDescription(ev.description);
-    setCategory(ev.category);
-    setEventDate(new Date(ev.event_date).toISOString().slice(0, 16));
-    setVenue(ev.venue);
-    setPosterUrl(ev.poster_url || '');
-    setRegOpen(ev.registration_open);
-    setIsCompetition(ev.is_competition);
-    setCustomFields(ev.custom_fields || []);
-    setLinks(ev.important_links || []);
-    setPocs(ev.pocs || []);
-  };
-
-  const saveEvent = async (e: React.FormEvent) => {
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingEvent(true);
+
     const payload = {
-      title,
-      description,
-      category,
-      event_date: new Date(eventDate).toISOString(),
-      venue,
-      poster_url: posterUrl || null,
-      registration_open: regOpen,
-      is_competition: isCompetition,
-      custom_fields: customFields,
-      important_links: links,
-      pocs,
+      title: eventForm.title.trim(),
+      category: eventForm.category.trim() || 'Event',
+      status: eventForm.status,
+      event_date: new Date(eventForm.event_date).toISOString(),
+      venue: eventForm.venue.trim(),
+      poster_url: eventForm.poster_url.trim() || null,
+      description: eventForm.description.trim(),
+      registration_open: false,
+      important_links: eventForm.important_links.filter((l) => l.label.trim() && l.url.trim()),
+      winners: eventForm.winners.filter((w) => w.name.trim()),
+      media_gallery: eventForm.media_gallery.filter((m) => m.url.trim()),
     };
-    const { error } = editingId
-      ? await supabase.from('events').update(payload).eq('id', editingId)
+
+    const res = editingEventId
+      ? await supabase.from('events').update(payload).eq('id', editingEventId)
       : await supabase.from('events').insert(payload);
 
-    if (error) return alert(error.message);
+    setSavingEvent(false);
+
+    if (res.error) {
+      flash('err', `Could not save event: ${res.error.message}`);
+      return;
+    }
+
+    flash('ok', editingEventId ? 'Event updated successfully!' : 'New event published!');
     resetEventForm();
-    loadBase();
-    alert('Event saved!');
+    await loadAllData(currentRole);
   };
 
-  const deleteEvent = async (id: string) => {
-    if (!confirm('Delete this event and all its registrations/gallery?')) return;
-    await supabase.from('events').delete().eq('id', id);
-    loadBase();
+  const handleDeleteEvent = async (id: string, title: string) => {
+    if (!canDelete) return;
+    if (!window.confirm(`Delete "${title}" permanently?`)) return;
+
+    const { error } = await supabase.from('events').delete().eq('id', id);
+    if (error) {
+      flash('err', error.message);
+      return;
+    }
+    if (editingEventId === id) resetEventForm();
+    flash('ok', 'Event deleted.');
+    await loadAllData(currentRole);
   };
 
-  const toggleRegOpen = async (ev: EventItem) => {
-    await supabase.from('events').update({ registration_open: !ev.registration_open }).eq('id', ev.id);
-    loadBase();
+  // --- TEAM HANDLERS ---
+  const startEditTeam = (m: TeamMember) => {
+    setEditingTeamId(m.id);
+    setTeamForm({
+      name: m.name,
+      role_title: m.role_title,
+      category: m.category,
+      wing: m.wing || 'Leadership',
+      department: m.department || 'Core',
+      badge: m.badge || '',
+      photo_url: m.photo_url || '',
+      display_order: m.display_order ?? 10,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const toggleCheckIn = async (reg: Registration) => {
-    await supabase.from('registrations').update({ checked_in: !reg.checked_in }).eq('id', reg.id);
-    setRegistrations((prev) =>
-      prev.map((r) => (r.id === reg.id ? { ...r, checked_in: !r.checked_in } : r))
+  const resetTeamForm = () => {
+    setEditingTeamId(null);
+    setTeamForm(EMPTY_TEAM_FORM);
+  };
+
+  const handleSaveTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTeam(true);
+
+    const payload = {
+      name: teamForm.name.trim(),
+      role_title: teamForm.role_title.trim(),
+      category: teamForm.category,
+      wing: teamForm.wing.trim(),
+      department: teamForm.department.trim(),
+      badge: teamForm.badge.trim(),
+      photo_url: teamForm.photo_url.trim() || null,
+      display_order: Number(teamForm.display_order) || 10,
+    };
+
+    const res = editingTeamId
+      ? await supabase.from('team_members').update(payload).eq('id', editingTeamId)
+      : await supabase.from('team_members').insert(payload);
+
+    setSavingTeam(false);
+
+    if (res.error) {
+      flash('err', `Could not save member: ${res.error.message}`);
+      return;
+    }
+
+    flash('ok', editingTeamId ? 'Team member updated!' : 'Team member added!');
+    resetTeamForm();
+    await loadAllData(currentRole);
+  };
+
+  const handleDeleteTeam = async (id: string, name: string) => {
+    if (!window.confirm(`Remove ${name} from the team?`)) return;
+    const { error } = await supabase.from('team_members').delete().eq('id', id);
+    if (error) {
+      flash('err', error.message);
+      return;
+    }
+    if (editingTeamId === id) resetTeamForm();
+    flash('ok', 'Team member removed.');
+    await loadAllData(currentRole);
+  };
+
+  // --- SITE CONTENT HANDLER ---
+  const handleSaveContent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingContent(true);
+
+    const { error } = await supabase.from('site_settings').upsert({
+      ...siteSettings,
+      id: 1,
+      updated_at: new Date().toISOString(),
+    });
+
+    setSavingContent(false);
+    if (error) {
+      flash('err', `Failed to save site content: ${error.message}`);
+      return;
+    }
+    flash('ok', 'Website content updated live!');
+  };
+
+  // --- ROLE ACCESS HANDLER ---
+  const handleRoleChange = async (userId: string, newRole: UserRole) => {
+    if (!isSuperAdmin) return;
+    const isStaff = newRole !== 'member';
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role: newRole, is_admin: isStaff })
+      .eq('id', userId);
+
+    if (error) {
+      flash('err', error.message);
+      return;
+    }
+    flash('ok', 'User privilege updated!');
+    await loadAllData(currentRole);
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    navigate('/admin/login', { replace: true });
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-20 text-center font-display text-xl font-bold">
+        Verifying admin privileges...
+      </div>
     );
-  };
-
-  const handleExportCSV = () => {
-    const ev = events.find((e) => e.id === selectedEventId);
-    const flatRows = registrations.map((r) => ({
-      Name: r.profiles?.full_name || '',
-      Email: r.profiles?.email || '',
-      Checked_In: r.checked_in,
-      Registered_At: new Date(r.created_at).toLocaleString(),
-      ...r.responses,
-    }));
-    exportRegistrationsCSV(ev?.title || 'event', flatRows);
-  };
-
-  const addWinner = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await supabase.from('event_winners').insert({
-      event_id: selectedEventId,
-      name: wName,
-      year: wYear,
-      position: wPosition,
-      photo_url: wPhoto || null,
-      display_order: winners.length + 1,
-    });
-    setWName('');
-    setWPhoto('');
-    const { data } = await supabase.from('event_winners').select('*').eq('event_id', selectedEventId).order('display_order');
-    setWinners((data as EventWinner[]) || []);
-  };
-
-  const addTeamMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await supabase.from('team_members').insert({
-      name: tName,
-      role_title: tRole,
-      category: tCat,
-      academic_year: tYear,
-      display_order: tOrder,
-      photo_url: tPhoto || null,
-    });
-    setTName('');
-    setTRole('');
-    setTPhoto('');
-    loadBase();
-  };
-
-  const toggleAdminRole = async (user: Profile) => {
-    if (user.id === profile.id) return alert("You can't demote yourself.");
-    await supabase.from('profiles').update({ is_admin: !user.is_admin }).eq('id', user.id);
-    loadBase();
-  };
+  }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-black">Admin Control Panel</h1>
-        <div className="flex flex-wrap gap-2">
-          {(['events', 'registrations', 'winners', 'team', 'admins'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold capitalize ${
-                tab === t ? 'bg-brand-yellow text-black' : 'bg-gray-200 dark:bg-brand-card'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+    <div className="mx-auto max-w-6xl px-4 py-10 space-y-8">
+      {/* Admin Header */}
+      <div className="u25-card rounded-3xl bg-white dark:bg-[#141414] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="u25-sticker bg-[#FF5500] text-[#0A0A0A] text-[10px] px-2.5 py-0.5 rounded-md">
+              {currentRole.replace('_', ' ')}
+            </span>
+            <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
+              Signed in as {adminName}
+            </span>
+          </div>
+          <h1 className="font-display text-3xl font-extrabold text-[#0A0A0A] dark:text-white">
+            UNDER25 <span className="text-[#FF5500]">ADMIN PORTAL</span>
+          </h1>
         </div>
+
+        <button
+          onClick={handleSignOut}
+          className="btn-secondary text-sm self-start sm:self-auto"
+        >
+          <LogOut size={16} /> Sign Out
+        </button>
       </div>
 
-      {/* EVENTS TAB */}
+      {/* Feedback Banner */}
+      {notice && (
+        <div
+          className={`rounded-2xl border-2 px-4 py-3 text-sm font-bold ${
+            notice.type === 'ok'
+              ? 'border-green-600 bg-green-500/15 text-green-800 dark:text-green-300'
+              : 'border-red-600 bg-red-500/15 text-red-700 dark:text-red-300'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2.5 border-b-2 border-[#0A0A0A]/15 dark:border-white/15 pb-4">
+        {[
+          { id: 'events' as AdminTab, label: 'Events, Winners & Media', icon: Calendar },
+          { id: 'team' as AdminTab, label: 'Team Members', icon: Users },
+          { id: 'content' as AdminTab, label: 'Website Content', icon: Settings },
+          ...(isSuperAdmin
+            ? [{ id: 'access' as AdminTab, label: 'User Access & Roles', icon: Shield }]
+            : []),
+        ].map(({ id, label, icon: Icon }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition-all ${
+                active
+                  ? 'bg-[#FF5500] text-[#0A0A0A] border-[#0A0A0A] dark:border-white shadow-[3px_3px_0px_#0A0A0A] dark:shadow-[3px_3px_0px_#FFFFFF]'
+                  : 'bg-white dark:bg-[#141414] text-[#0A0A0A] dark:text-white border-[#0A0A0A]/25 dark:border-white/25 hover:border-[#FF5500]'
+              }`}
+            >
+              <Icon size={16} />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ========================================================= */}
+      {/* TAB 1: EVENTS, WINNERS, IMPORTANT LINKS & MEDIA GALLERY    */}
+      {/* ========================================================= */}
       {tab === 'events' && (
-        <div className="grid gap-8 lg:grid-cols-2">
-          <form onSubmit={saveEvent} className="space-y-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-6">
-            <h2 className="text-xl font-bold">{editingId ? 'Edit Event' : 'Create New Event'}</h2>
-            <input required placeholder="Event Title" value={title} onChange={(e) => setTitle(e.target.value)} className="input-field" />
-            <textarea required rows={3} placeholder="Description" value={description} onChange={(e) => setDescription(e.target.value)} className="input-field" />
-
-            <div className="grid grid-cols-2 gap-3">
-              <input required placeholder="Category (e.g. Workshop)" value={category} onChange={(e) => setCategory(e.target.value)} className="input-field" />
-              <input required placeholder="Venue" value={venue} onChange={(e) => setVenue(e.target.value)} className="input-field" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Event Form */}
+          <form
+            onSubmit={handleSaveEvent}
+            className="lg:col-span-7 u25-card rounded-3xl bg-white dark:bg-[#141414] p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-2xl font-extrabold text-[#0A0A0A] dark:text-white">
+                {editingEventId ? 'Edit Event' : 'Add New Event (Live, Upcoming, or Past)'}
+              </h2>
+              {editingEventId && (
+                <button
+                  type="button"
+                  onClick={resetEventForm}
+                  className="text-xs font-bold uppercase text-[#FF5500] hover:underline"
+                >
+                  + Create New Instead
+                </button>
+              )}
             </div>
-            <input required type="datetime-local" value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="input-field" />
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-gray-400">Event Poster</label>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Event Title *</label>
+                <input
+                  required
+                  value={eventForm.title}
+                  onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })}
+                  placeholder="e.g., Under25 Campus Summit 2026"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Category *</label>
+                <input
+                  required
+                  value={eventForm.category}
+                  onChange={(e) => setEventForm({ ...eventForm, category: e.target.value })}
+                  placeholder="Summit, Workshop, Jam, Competition"
+                  className="input-field"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Date & Time *</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={eventForm.event_date}
+                  onChange={(e) => setEventForm({ ...eventForm, event_date: e.target.value })}
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Event Status</label>
+                <select
+                  value={eventForm.status}
+                  onChange={(e) =>
+                    setEventForm({
+                      ...eventForm,
+                      status: e.target.value as 'auto' | 'upcoming' | 'live' | 'past',
+                    })
+                  }
+                  className="input-field"
+                >
+                  <option value="auto">Auto (by date)</option>
+                  <option value="live">Live Happening Now</option>
+                  <option value="upcoming">Upcoming</option>
+                  <option value="past">Past Event (Archive)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Venue *</label>
+                <input
+                  required
+                  value={eventForm.venue}
+                  onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })}
+                  placeholder="Main Auditorium, IIITK"
+                  className="input-field"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">
+                Poster Image Link (Google Drive share link or direct URL)
+              </label>
               <input
-                type="file"
-                accept="image/*"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setPosterUrl(await uploadImage(f, 'posters'));
-                }}
+                value={eventForm.poster_url}
+                onChange={(e) => setEventForm({ ...eventForm, poster_url: e.target.value })}
+                placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
                 className="input-field"
               />
-              {posterUrl && <img src={posterUrl} alt="preview" className="h-24 rounded object-cover" />}
             </div>
 
-            <div className="flex gap-6 text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={regOpen} onChange={(e) => setRegOpen(e.target.checked)} />
-                Registration Open
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={isCompetition} onChange={(e) => setIsCompetition(e.target.checked)} />
-                Competition (Show Winners)
-              </label>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Description *</label>
+              <textarea
+                required
+                rows={4}
+                value={eventForm.description}
+                onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })}
+                placeholder="Full event details, schedule highlights, rules, or recap..."
+                className="input-field"
+              />
             </div>
 
-            {/* DYNAMIC CUSTOM REGISTRATION FIELDS */}
-            <div className="space-y-2 border-t border-gray-700 pt-3">
+            {/* IMPORTANT LINKS BUILDER */}
+            <div className="rounded-2xl border-2 border-[#0A0A0A]/15 dark:border-white/15 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold">Custom Registration Fields</span>
+                <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FF5500]">
+                  <Link2 size={15} /> Important Links (Forms, Rulebook, Full Drive Album)
+                </span>
                 <button
                   type="button"
                   onClick={() =>
-                    setCustomFields([...customFields, { id: crypto.randomUUID(), label: '', type: 'text', required: true }])
+                    setEventForm({
+                      ...eventForm,
+                      important_links: [...eventForm.important_links, { label: '', url: '' }],
+                    })
                   }
-                  className="text-xs text-brand-yellow flex items-center gap-1"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FF5500] px-2.5 py-1 text-xs font-bold text-[#0A0A0A]"
                 >
-                  <Plus size={14} /> Add Field
+                  <Plus size={13} /> Add Link
                 </button>
               </div>
-              {customFields.map((f, i) => (
-                <div key={f.id} className="flex gap-2">
+
+              {eventForm.important_links.map((link, idx) => (
+                <div key={idx} className="grid sm:grid-cols-12 gap-2 items-center">
                   <input
-                    placeholder="Field label (e.g. Team Name)"
-                    value={f.label}
+                    value={link.label}
                     onChange={(e) => {
-                      const copy = [...customFields];
-                      copy[i].label = e.target.value;
-                      setCustomFields(copy);
+                      const next = [...eventForm.important_links];
+                      next[idx] = { ...next[idx], label: e.target.value };
+                      setEventForm({ ...eventForm, important_links: next });
                     }}
-                    className="input-field"
+                    placeholder="Button Label (e.g. Google Photos Album)"
+                    className="input-field sm:col-span-5"
                   />
-                  <select
-                    value={f.type}
+                  <input
+                    value={link.url}
                     onChange={(e) => {
-                      const copy = [...customFields];
-                      copy[i].type = e.target.value as CustomFormField['type'];
-                      setCustomFields(copy);
+                      const next = [...eventForm.important_links];
+                      next[idx] = { ...next[idx], url: e.target.value };
+                      setEventForm({ ...eventForm, important_links: next });
                     }}
-                    className="input-field w-28"
+                    placeholder="https://..."
+                    className="input-field sm:col-span-6"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEventForm({
+                        ...eventForm,
+                        important_links: eventForm.important_links.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="p-2 text-red-500 hover:bg-red-500/10 rounded-lg justify-self-end"
                   >
-                    <option value="text">Text</option>
-                    <option value="number">Number</option>
-                    <option value="url">URL</option>
-                  </select>
-                  <button type="button" onClick={() => setCustomFields(customFields.filter((_, idx) => idx !== i))} className="text-red-500">
-                    <Trash2 size={16} />
+                    <Trash2 size={15} />
                   </button>
                 </div>
               ))}
             </div>
 
-            {/* IMPORTANT LINKS */}
-            <div className="space-y-2 border-t border-gray-700 pt-3">
+            {/* WINNERS ANNOUNCEMENT BUILDER */}
+            <div className="rounded-2xl border-2 border-[#0A0A0A]/15 dark:border-white/15 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold">Important Links (WhatsApp, Rulebook, PPT)</span>
-                <button type="button" onClick={() => setLinks([...links, { label: '', url: '' }])} className="text-xs text-brand-yellow flex items-center gap-1">
-                  <Plus size={14} /> Add Link
+                <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FF5500]">
+                  <Trophy size={15} /> Winners Announcement
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEventForm({
+                      ...eventForm,
+                      winners: [
+                        ...eventForm.winners,
+                        { position: '1st Place', name: '', details: '' },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FF5500] px-2.5 py-1 text-xs font-bold text-[#0A0A0A]"
+                >
+                  <Plus size={13} /> Add Winner
                 </button>
               </div>
-              {links.map((l, i) => (
-                <div key={i} className="flex gap-2">
-                  <input placeholder="Label" value={l.label} onChange={(e) => { const c = [...links]; c[i].label = e.target.value; setLinks(c); }} className="input-field" />
-                  <input placeholder="https://..." value={l.url} onChange={(e) => { const c = [...links]; c[i].url = e.target.value; setLinks(c); }} className="input-field" />
-                  <button type="button" onClick={() => setLinks(links.filter((_, idx) => idx !== i))} className="text-red-500"><Trash2 size={16} /></button>
+
+              {eventForm.winners.map((win, idx) => (
+                <div key={idx} className="grid sm:grid-cols-12 gap-2 items-center">
+                  <input
+                    value={win.position}
+                    onChange={(e) => {
+                      const next = [...eventForm.winners];
+                      next[idx] = { ...next[idx], position: e.target.value };
+                      setEventForm({ ...eventForm, winners: next });
+                    }}
+                    placeholder="1st Place"
+                    className="input-field sm:col-span-3"
+                  />
+                  <input
+                    value={win.name}
+                    onChange={(e) => {
+                      const next = [...eventForm.winners];
+                      next[idx] = { ...next[idx], name: e.target.value };
+                      setEventForm({ ...eventForm, winners: next });
+                    }}
+                    placeholder="Winner / Team Name"
+                    className="input-field sm:col-span-4"
+                  />
+                  <input
+                    value={win.details || ''}
+                    onChange={(e) => {
+                      const next = [...eventForm.winners];
+                      next[idx] = { ...next[idx], details: e.target.value };
+                      setEventForm({ ...eventForm, winners: next });
+                    }}
+                    placeholder="Batch / Prize / Note"
+                    className="input-field sm:col-span-4"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEventForm({
+                        ...eventForm,
+                        winners: eventForm.winners.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="p-2 text-red-500 hover:bg-red-500/10 rounded-lg justify-self-end"
+                  >
+                    <Trash2 size={15} />
+                  </button>
                 </div>
               ))}
             </div>
 
-            {/* POINTS OF CONTACT */}
-            <div className="space-y-2 border-t border-gray-700 pt-3">
+            {/* PHOTOS & VIDEOS GALLERY BUILDER */}
+            <div className="rounded-2xl border-2 border-[#0A0A0A]/15 dark:border-white/15 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold">Points of Contact (2–3 members)</span>
-                <button type="button" onClick={() => setPocs([...pocs, { name: '', role: '', phone: '' }])} className="text-xs text-brand-yellow flex items-center gap-1">
-                  <Plus size={14} /> Add POC
+                <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FF5500]">
+                  <ImageIcon size={15} /> Event Photos, Videos & Album Links
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEventForm({
+                      ...eventForm,
+                      media_gallery: [
+                        ...eventForm.media_gallery,
+                        { type: 'photo', url: '', caption: '' },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FF5500] px-2.5 py-1 text-xs font-bold text-[#0A0A0A]"
+                >
+                  <Plus size={13} /> Add Media
                 </button>
               </div>
-              {pocs.map((p, i) => (
-                <div key={i} className="grid grid-cols-3 gap-2">
-                  <input placeholder="Name" value={p.name} onChange={(e) => { const c = [...pocs]; c[i].name = e.target.value; setPocs(c); }} className="input-field" />
-                  <input placeholder="Role" value={p.role} onChange={(e) => { const c = [...pocs]; c[i].role = e.target.value; setPocs(c); }} className="input-field" />
-                  <div className="flex gap-1">
-                    <input placeholder="Phone" value={p.phone} onChange={(e) => { const c = [...pocs]; c[i].phone = e.target.value; setPocs(c); }} className="input-field" />
-                    <button type="button" onClick={() => setPocs(pocs.filter((_, idx) => idx !== i))} className="text-red-500"><Trash2 size={16} /></button>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                Paste normal Google Drive share links (set to &quot;Anyone with the link&quot;),
+                YouTube URLs, or Google Photos album links.
+              </p>
+
+              {eventForm.media_gallery.map((item, idx) => (
+                <div key={idx} className="grid sm:grid-cols-12 gap-2 items-center">
+                  <select
+                    value={item.type}
+                    onChange={(e) => {
+                      const next = [...eventForm.media_gallery];
+                      next[idx] = {
+                        ...next[idx],
+                        type: e.target.value as 'photo' | 'video' | 'album',
+                      };
+                      setEventForm({ ...eventForm, media_gallery: next });
+                    }}
+                    className="input-field sm:col-span-3"
+                  >
+                    <option value="photo">Photo</option>
+                    <option value="video">Video</option>
+                    <option value="album">Album Link</option>
+                  </select>
+                  <input
+                    value={item.url}
+                    onChange={(e) => {
+                      const next = [...eventForm.media_gallery];
+                      next[idx] = { ...next[idx], url: e.target.value };
+                      setEventForm({ ...eventForm, media_gallery: next });
+                    }}
+                    placeholder="Drive / YouTube / Google Photos URL"
+                    className="input-field sm:col-span-5"
+                  />
+                  <input
+                    value={item.caption || ''}
+                    onChange={(e) => {
+                      const next = [...eventForm.media_gallery];
+                      next[idx] = { ...next[idx], caption: e.target.value };
+                      setEventForm({ ...eventForm, media_gallery: next });
+                    }}
+                    placeholder="Caption (optional)"
+                    className="input-field sm:col-span-3"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEventForm({
+                        ...eventForm,
+                        media_gallery: eventForm.media_gallery.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="p-2 text-red-500 hover:bg-red-500/10 rounded-lg justify-self-end"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingEvent}
+              className="u25-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5500] py-3 text-sm font-extrabold text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A] disabled:opacity-50"
+            >
+              <Save size={16} />
+              {savingEvent
+                ? 'Saving...'
+                : editingEventId
+                ? 'Update Event'
+                : 'Publish Event'}
+            </button>
+          </form>
+
+          {/* Existing Events List */}
+          <div className="lg:col-span-5 space-y-4">
+            <h3 className="font-display text-xl font-extrabold text-[#0A0A0A] dark:text-white">
+              All Events ({events.length})
+            </h3>
+            <div className="space-y-3">
+              {events.map((ev) => {
+                const status = resolveEventStatus(ev.event_date, ev.status);
+                return (
+                  <div
+                    key={ev.id}
+                    className="u25-card rounded-2xl bg-white dark:bg-[#141414] p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                            status === 'live'
+                              ? 'bg-red-500 text-white'
+                              : status === 'upcoming'
+                              ? 'bg-[#FF5500] text-[#0A0A0A]'
+                              : 'bg-gray-200 dark:bg-white/15 text-gray-800 dark:text-gray-200'
+                          }`}
+                        >
+                          {status}
+                        </span>
+                        {ev.winners && ev.winners.length > 0 && (
+                          <span className="text-[10px] font-bold text-[#FF5500]">
+                            🏆 {ev.winners.length} Winner(s)
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-bold text-sm text-[#0A0A0A] dark:text-white truncate">
+                        {ev.title}
+                      </div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                        {new Date(ev.event_date).toLocaleDateString()} • {ev.venue}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Link
+                        to={`/events/${ev.id}`}
+                        className="rounded-lg p-2 hover:bg-[#FF5500]/15"
+                        title="Open Event Page"
+                      >
+                        <ExternalLink size={15} />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => startEditEvent(ev)}
+                        className="rounded-lg p-2 text-[#FF5500] hover:bg-[#FF5500]/15"
+                        title="Edit Event"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEvent(ev.id, ev.title)}
+                          className="rounded-lg p-2 text-red-500 hover:bg-red-500/15"
+                          title="Delete Event"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* TAB 2: TEAM MEMBERS MANAGER                               */}
+      {/* ========================================================= */}
+      {tab === 'team' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form
+            onSubmit={handleSaveTeam}
+            className="lg:col-span-5 u25-card rounded-3xl bg-white dark:bg-[#141414] p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-2xl font-extrabold text-[#0A0A0A] dark:text-white">
+                {editingTeamId ? 'Edit Member' : 'Add Team Member'}
+              </h2>
+              {editingTeamId && (
+                <button
+                  type="button"
+                  onClick={resetTeamForm}
+                  className="text-xs font-bold uppercase text-[#FF5500]"
+                >
+                  + Add New
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Full Name *</label>
+              <input
+                required
+                value={teamForm.name}
+                onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
+                placeholder="e.g., Theertha S"
+                className="input-field"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Designation / Title *</label>
+              <input
+                required
+                value={teamForm.role_title}
+                onChange={(e) => setTeamForm({ ...teamForm, role_title: e.target.value })}
+                placeholder="e.g., Campus Fellow, Design Lead, Technical Core"
+                className="input-field"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Category</label>
+                <select
+                  value={teamForm.category}
+                  onChange={(e) =>
+                    setTeamForm({ ...teamForm, category: e.target.value as TeamCategory })
+                  }
+                  className="input-field"
+                >
+                  <option value="Faculty Advisor">Faculty Advisor</option>
+                  <option value="Fellow">Campus Fellow</option>
+                  <option value="Head">Wing Head</option>
+                  <option value="Lead">Team Lead</option>
+                  <option value="Sublead">Sublead</option>
+                  <option value="Crew">Core / Crew</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Wing</label>
+                <select
+                  value={teamForm.wing}
+                  onChange={(e) => setTeamForm({ ...teamForm, wing: e.target.value })}
+                  className="input-field"
+                >
+                  <option value="Leadership">Leadership</option>
+                  <option value="Operations">Operations</option>
+                  <option value="Content">Content</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Department</label>
+                <input
+                  value={teamForm.department}
+                  onChange={(e) => setTeamForm({ ...teamForm, department: e.target.value })}
+                  placeholder="Design, Technical, Media..."
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase">Sort Order</label>
+                <input
+                  type="number"
+                  value={teamForm.display_order}
+                  onChange={(e) =>
+                    setTeamForm({ ...teamForm, display_order: Number(e.target.value) })
+                  }
+                  className="input-field"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">
+                Photo URL (Google Drive share link or direct URL)
+              </label>
+              <input
+                value={teamForm.photo_url}
+                onChange={(e) => setTeamForm({ ...teamForm, photo_url: e.target.value })}
+                placeholder="https://drive.google.com/file/d/.../view"
+                className="input-field"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingTeam}
+              className="u25-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5500] py-3 text-sm font-extrabold text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
+            >
+              <Save size={16} />
+              {savingTeam ? 'Saving...' : editingTeamId ? 'Update Member' : 'Add Member'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-4">
+            <h3 className="font-display text-xl font-extrabold text-[#0A0A0A] dark:text-white">
+              Live Database Roster ({team.length})
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Members added here appear live on the homepage without changing code.
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {team.map((m) => (
+                <div
+                  key={m.id}
+                  className="u25-card rounded-2xl bg-white dark:bg-[#141414] p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={
+                        m.photo_url
+                          ? toDirectImageUrl(m.photo_url, 400)
+                          : `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                              m.name
+                            )}&background=FF5500&color=0A0A0A&bold=true`
+                      }
+                      alt={m.name}
+                      referrerPolicy="no-referrer"
+                      className="h-11 w-11 rounded-full object-cover object-top border-2 border-[#FF5500] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-[#0A0A0A] dark:text-white truncate">
+                        {m.name}
+                      </div>
+                      <div className="text-xs text-[#FF5500] font-semibold truncate">
+                        {m.role_title}
+                      </div>
+                      <div className="text-[10px] text-gray-500 uppercase">
+                        {m.wing || m.category} {m.department ? `• ${m.department}` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditTeam(m)}
+                      className="rounded-lg p-1.5 text-[#FF5500] hover:bg-[#FF5500]/15"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTeam(m.id, m.name)}
+                      className="rounded-lg p-1.5 text-red-500 hover:bg-red-500/15"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
-
-            <div className="flex gap-2">
-              <button type="submit" className="btn-primary flex-1">{editingId ? 'Update Event' : 'Create Event'}</button>
-              {editingId && <button type="button" onClick={resetEventForm} className="btn-secondary">Cancel</button>}
-            </div>
-          </form>
-
-          {/* EXISTING EVENTS LIST */}
-          <div className="space-y-3">
-            <h2 className="text-xl font-bold">Existing Events ({events.length})</h2>
-            {events.map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-4">
-                <div>
-                  <div className="font-bold">{ev.title}</div>
-                  <div className="text-xs text-gray-400">{new Date(ev.event_date).toLocaleDateString()} • {ev.venue}</div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => toggleRegOpen(ev)} className={`rounded px-2 py-1 text-xs font-bold ${ev.registration_open ? 'bg-green-500/20 text-green-500' : 'bg-gray-500/20 text-gray-400'}`}>
-                    {ev.registration_open ? 'Open' : 'Closed'}
-                  </button>
-                  <button onClick={() => editEvent(ev)} className="btn-secondary text-xs py-1 px-2">Edit</button>
-                  <button onClick={() => deleteEvent(ev.id)} className="text-red-500 p-1"><Trash2 size={16} /></button>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}
 
-      {/* REGISTRATIONS TAB */}
-      {tab === 'registrations' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="input-field max-w-sm">
-              {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
-            </select>
-            <button onClick={handleExportCSV} className="btn-primary text-sm">
-              <Download size={16} /> Export CSV ({registrations.length})
-            </button>
+      {/* ========================================================= */}
+      {/* TAB 3: EDITABLE WEBSITE CONTENT                           */}
+      {/* ========================================================= */}
+      {tab === 'content' && (
+        <form
+          onSubmit={handleSaveContent}
+          className="u25-card max-w-3xl rounded-3xl bg-white dark:bg-[#141414] p-6 sm:p-8 space-y-5"
+        >
+          <div>
+            <h2 className="font-display text-2xl font-extrabold text-[#0A0A0A] dark:text-white">
+              Live Website Content
+            </h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Update banners, club photos, stats, and social links without editing code.
+            </p>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase">
+              Top Announcement Banner (leave blank to hide)
+            </label>
+            <input
+              value={siteSettings.announcement_text}
+              onChange={(e) =>
+                setSiteSettings({ ...siteSettings, announcement_text: e.target.value })
+              }
+              placeholder="e.g., 🔥 Registrations for Under25 Summit close Friday!"
+              className="input-field"
+            />
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Hero Sticker Badge</label>
+              <input
+                value={siteSettings.hero_badge}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, hero_badge: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Instagram Handle</label>
+              <input
+                value={siteSettings.instagram_handle}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, instagram_handle: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase">Hero Tagline</label>
+            <textarea
+              rows={3}
+              value={siteSettings.hero_tagline}
+              onChange={(e) =>
+                setSiteSettings({ ...siteSettings, hero_tagline: e.target.value })
+              }
+              className="input-field"
+            />
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">
+                Group Photo Link (Google Drive or URL)
+              </label>
+              <input
+                value={siteSettings.group_photo_url}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, group_photo_url: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">
+                Club Logo Link (Google Drive or URL)
+              </label>
+              <input
+                value={siteSettings.logo_url}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, logo_url: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase">Instagram URL</label>
+            <input
+              value={siteSettings.instagram_url}
+              onChange={(e) =>
+                setSiteSettings({ ...siteSettings, instagram_url: e.target.value })
+              }
+              className="input-field"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Wings Stat</label>
+              <input
+                value={siteSettings.stat_wings}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, stat_wings: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Teams Stat</label>
+              <input
+                value={siteSettings.stat_teams}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, stat_teams: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase">Builders Stat</label>
+              <input
+                value={siteSettings.stat_builders}
+                onChange={(e) =>
+                  setSiteSettings({ ...siteSettings, stat_builders: e.target.value })
+                }
+                className="input-field"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingContent}
+            className="u25-btn inline-flex items-center gap-2 rounded-xl bg-[#FF5500] px-6 py-3 text-sm font-extrabold text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A]"
+          >
+            <Save size={16} />
+            {savingContent ? 'Saving...' : 'Save Website Content'}
+          </button>
+        </form>
+      )}
+
+      {/* ========================================================= */}
+      {/* TAB 4: USER ACCESS & ROLES (SUPER ADMIN ONLY)             */}
+      {/* ========================================================= */}
+      {tab === 'access' && isSuperAdmin && (
+        <div className="u25-card rounded-3xl bg-white dark:bg-[#141414] p-6 space-y-5">
+          <div>
+            <h2 className="font-display text-2xl font-extrabold text-[#0A0A0A] dark:text-white">
+              User Access & Privileges
+            </h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Assign appropriate roles: <strong>Super Admin</strong> (all + roles),{' '}
+              <strong>Admin</strong> (events, delete, team, content), <strong>Editor</strong> (add/edit
+              without delete), or <strong>Member</strong> (student view-only).
+            </p>
+          </div>
+
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-gray-100 dark:bg-brand-card text-xs uppercase">
-                <tr>
-                  <th className="p-3">Student</th>
-                  <th className="p-3">Email</th>
-                  <th className="p-3">Responses</th>
-                  <th className="p-3">Check-In</th>
+              <thead>
+                <tr className="border-b-2 border-[#0A0A0A]/15 dark:border-white/15 text-xs uppercase text-gray-500">
+                  <th className="py-3 pr-4">Name</th>
+                  <th className="py-3 pr-4">Email</th>
+                  <th className="py-3">Access Level</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                {registrations.map((r) => (
-                  <tr key={r.id}>
-                    <td className="p-3 font-medium">{r.profiles?.full_name}</td>
-                    <td className="p-3 text-gray-400">{r.profiles?.email}</td>
-                    <td className="p-3 text-xs">{JSON.stringify(r.responses)}</td>
-                    <td className="p-3">
-                      <button onClick={() => toggleCheckIn(r)} className="inline-flex items-center gap-1 text-xs font-bold">
-                        {r.checked_in ? <CheckCircle size={16} className="text-green-500" /> : <XCircle size={16} className="text-gray-400" />}
-                        {r.checked_in ? 'Checked In' : 'Pending'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-[#0A0A0A]/10 dark:divide-white/10">
+                {users.map((u) => {
+                  const roleValue: UserRole =
+                    u.role || (u.is_admin ? 'super_admin' : 'member');
+                  return (
+                    <tr key={u.id}>
+                      <td className="py-3 pr-4 font-bold text-[#0A0A0A] dark:text-white">
+                        {u.full_name || '—'}
+                      </td>
+                      <td className="py-3 pr-4 text-gray-600 dark:text-gray-400">{u.email}</td>
+                      <td className="py-3">
+                        <select
+                          value={roleValue}
+                          onChange={(e) =>
+                            handleRoleChange(u.id, e.target.value as UserRole)
+                          }
+                          className="input-field max-w-[180px]"
+                        >
+                          <option value="member">Member (View Only)</option>
+                          <option value="editor">Editor</option>
+                          <option value="admin">Admin</option>
+                          <option value="super_admin">Super Admin</option>
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          </div>
-        </div>
-      )}
-
-      {/* WINNERS TAB */}
-      {tab === 'winners' && (
-        <div className="grid gap-8 md:grid-cols-2">
-          <form onSubmit={addWinner} className="space-y-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-6">
-            <h2 className="text-xl font-bold">Add Competition Winner</h2>
-            <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="input-field">
-              {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
-            </select>
-            <input required placeholder="Winner Name" value={wName} onChange={(e) => setWName(e.target.value)} className="input-field" />
-            <input required placeholder="Year (e.g. 3rd Year CSE)" value={wYear} onChange={(e) => setWYear(e.target.value)} className="input-field" />
-            <input required placeholder="Position (1st, 2nd, Runner-up)" value={wPosition} onChange={(e) => setWPosition(e.target.value)} className="input-field" />
-            <input
-              type="file"
-              accept="image/*"
-              onChange={async (e) => { const f = e.target.files?.[0]; if (f) setWPhoto(await uploadImage(f, 'winners')); }}
-              className="input-field"
-            />
-            <button type="submit" className="btn-primary w-full">Save Winner</button>
-          </form>
-
-          <div className="space-y-3">
-            <h2 className="text-xl font-bold">Saved Winners</h2>
-            {winners.map((w) => (
-              <div key={w.id} className="flex items-center justify-between rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-4">
-                <div>
-                  <span className="font-bold text-brand-yellow">{w.position}</span> — {w.name} ({w.year})
-                </div>
-                <button
-                  onClick={async () => {
-                    await supabase.from('event_winners').delete().eq('id', w.id);
-                    setWinners(winners.filter((x) => x.id !== w.id));
-                  }}
-                  className="text-red-500"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TEAM TAB */}
-      {tab === 'team' && (
-        <div className="grid gap-8 md:grid-cols-2">
-          <form onSubmit={addTeamMember} className="space-y-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-6">
-            <h2 className="text-xl font-bold">Add Team Member</h2>
-            <input required placeholder="Full Name" value={tName} onChange={(e) => setTName(e.target.value)} className="input-field" />
-            <input required placeholder="Role Title (e.g. Head of Operations)" value={tRole} onChange={(e) => setTRole(e.target.value)} className="input-field" />
-            <select value={tCat} onChange={(e) => setTCat(e.target.value as TeamCategory)} className="input-field">
-              <option value="Fellow">Fellow</option>
-              <option value="Faculty Advisor">Faculty Advisor</option>
-              <option value="Head">Head (Ops / Content)</option>
-              <option value="Lead">Lead</option>
-              <option value="Sublead">Sublead</option>
-              <option value="Crew">Crew</option>
-            </select>
-            <div className="grid grid-cols-2 gap-3">
-              <input placeholder="Academic Year" value={tYear} onChange={(e) => setTYear(e.target.value)} className="input-field" />
-              <input type="number" placeholder="Order" value={tOrder} onChange={(e) => setTOrder(Number(e.target.value))} className="input-field" />
-            </div>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={async (e) => { const f = e.target.files?.[0]; if (f) setTPhoto(await uploadImage(f, 'team')); }}
-              className="input-field"
-            />
-            <button type="submit" className="btn-primary w-full">Add Member</button>
-          </form>
-
-          <div className="space-y-3">
-            <h2 className="text-xl font-bold">Current Team ({team.length})</h2>
-            {team.map((m) => (
-              <div key={m.id} className="flex items-center justify-between rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-3">
-                <div>
-                  <div className="font-bold">{m.name}</div>
-                  <div className="text-xs text-gray-400">{m.category} • {m.role_title} ({m.academic_year})</div>
-                </div>
-                <button
-                  onClick={async () => {
-                    await supabase.from('team_members').delete().eq('id', m.id);
-                    loadBase();
-                  }}
-                  className="text-red-500"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ADMINS HANDOVER TAB */}
-      {tab === 'admins' && (
-        <div className="space-y-3">
-          <h2 className="text-xl font-bold">Manage Admin Access (Fellow Handover)</h2>
-          <p className="text-sm text-gray-400">Promote incoming Fellows & Core Heads to Admin after they log in once.</p>
-          <div className="grid gap-3 md:grid-cols-2">
-            {allProfiles.map((u) => (
-              <div key={u.id} className="flex items-center justify-between rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-brand-card p-4">
-                <div>
-                  <div className="font-bold">{u.full_name}</div>
-                  <div className="text-xs text-gray-400">{u.email}</div>
-                </div>
-                <button
-                  onClick={() => toggleAdminRole(u)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
-                    u.is_admin ? 'bg-red-500/20 text-red-500' : 'bg-brand-yellow text-black'
-                  }`}
-                >
-                  {u.is_admin ? 'Revoke Admin' : 'Make Admin'}
-                </button>
-              </div>
-            ))}
           </div>
         </div>
       )}
