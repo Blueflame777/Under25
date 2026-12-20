@@ -91,3 +91,17 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   stat_teams: '9',
   stat_builders: '50+',
 };
+export interface Profile extends UserProfile {
+  avatar_url?: string | null;
+  created_at?: string;
+}
+
+export interface Registration {
+  id: string;
+  event_id: string;
+  user_id: string;
+  check_in_code: string;
+  checked_in: boolean;
+  created_at?: string;
+  events?: EventItem;
+}
