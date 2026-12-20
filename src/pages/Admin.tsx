@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
   Link2,
+  Loader2,
   LogOut,
   Pencil,
   Plus,
@@ -13,9 +14,8 @@ import {
   Shield,
   Trash2,
   Trophy,
-  Users,
-  Loader2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -144,8 +144,8 @@ export const Admin: React.FC = () => {
         .single();
 
       const resolvedRole: UserRole =
-        prof?.role && prof.role !== 'member'
-          ? (prof.role as UserRole)
+        prof?.role === 'super_admin' || prof?.role === 'admin'
+          ? prof.role
           : prof?.is_admin
           ? 'super_admin'
           : 'member';
@@ -186,7 +186,8 @@ export const Admin: React.FC = () => {
     setEditingEventId(null);
     setEventForm(EMPTY_EVENT_FORM);
   };
-const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+
+  const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -215,6 +216,7 @@ const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadingPoster(false);
     flash('ok', 'Poster uploaded from device!');
   };
+
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingEvent(true);
@@ -811,7 +813,7 @@ const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
             <button
               type="submit"
-              disabled={savingEvent}
+              disabled={savingEvent || uploadingPoster}
               className="u25-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF5500] py-3 text-sm font-extrabold text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white dark:hover:bg-white dark:hover:text-[#0A0A0A] disabled:opacity-50"
             >
               <Save size={16} />
@@ -1241,9 +1243,9 @@ const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
               User Access & Privileges
             </h2>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Assign appropriate roles: <strong>Super Admin</strong> (all + roles),{' '}
-              <strong>Admin</strong> (events, delete, team, content), <strong>Editor</strong> (add/edit
-              without delete), or <strong>Member</strong> (student view-only).
+              Assign roles: <strong>Super Admin</strong> (full access + manage user roles),{' '}
+              <strong>Admin</strong> (add, edit &amp; delete events, winners, team &amp; website content),
+              or <strong>Member</strong> (student view-only).
             </p>
           </div>
 
@@ -1259,7 +1261,11 @@ const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
               <tbody className="divide-y divide-[#0A0A0A]/10 dark:divide-white/10">
                 {users.map((u) => {
                   const roleValue: UserRole =
-                    u.role || (u.is_admin ? 'super_admin' : 'member');
+                    u.role === 'super_admin' || u.role === 'admin' || u.role === 'member'
+                      ? u.role
+                      : u.is_admin
+                      ? 'admin'
+                      : 'member';
                   return (
                     <tr key={u.id}>
                       <td className="py-3 pr-4 font-bold text-[#0A0A0A] dark:text-white">
@@ -1275,7 +1281,6 @@ const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                           className="input-field max-w-[180px]"
                         >
                           <option value="member">Member (View Only)</option>
-                          <option value="editor">Editor</option>
                           <option value="admin">Admin</option>
                           <option value="super_admin">Super Admin</option>
                         </select>

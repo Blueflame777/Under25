@@ -27,10 +27,7 @@ export const AdminLogin: React.FC = () => {
 
       if (
         prof &&
-        (prof.is_admin ||
-          prof.role === 'editor' ||
-          prof.role === 'admin' ||
-          prof.role === 'super_admin')
+        (prof.is_admin || prof.role === 'admin' || prof.role === 'super_admin')
       ) {
         navigate('/admin', { replace: true });
       }
@@ -64,14 +61,11 @@ export const AdminLogin: React.FC = () => {
       const hasAccess =
         !profErr &&
         prof &&
-        (prof.is_admin ||
-          prof.role === 'editor' ||
-          prof.role === 'admin' ||
-          prof.role === 'super_admin');
+        (prof.is_admin || prof.role === 'admin' || prof.role === 'super_admin');
 
       if (!hasAccess) {
         await supabase.auth.signOut();
-        setError('This account does not have Admin or Editor privileges.');
+        setError('This account does not have Admin privileges.');
         setLoading(false);
         return;
       }
@@ -102,7 +96,7 @@ export const AdminLogin: React.FC = () => {
             ADMIN <span className="text-[#FF5500]">LOGIN</span>
           </h1>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            Authorized Under25 IIIT Kottayam Admins & Editors only.
+            Authorized Under25 IIIT Kottayam Admins only.
           </p>
         </div>
 

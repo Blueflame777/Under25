@@ -1,4 +1,4 @@
-export type UserRole = 'member' | 'editor' | 'admin' | 'super_admin';
+export type UserRole = 'member' | 'admin' | 'super_admin';
 
 export type TeamCategory =
   | 'Faculty Advisor'
