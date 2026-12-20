@@ -14,6 +14,9 @@ import {
   Trash2,
   Trophy,
   Users,
+  Loader2,
+  Upload,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
@@ -85,6 +88,7 @@ export const Admin: React.FC = () => {
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventForm, setEventForm] = useState(EMPTY_EVENT_FORM);
   const [savingEvent, setSavingEvent] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
 
   // Team form state
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
@@ -182,7 +186,35 @@ export const Admin: React.FC = () => {
     setEditingEventId(null);
     setEventForm(EMPTY_EVENT_FORM);
   };
+const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
 
+    if (!file.type.startsWith('image/')) {
+      flash('err', 'Please select a valid image file.');
+      return;
+    }
+
+    setUploadingPoster(true);
+    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `posters/${Date.now()}-${cleanName}`;
+
+    const { error } = await supabase.storage
+      .from('event-media')
+      .upload(filePath, file, { cacheControl: '3600', upsert: false });
+
+    if (error) {
+      setUploadingPoster(false);
+      flash('err', `Poster upload failed: ${error.message}`);
+      return;
+    }
+
+    const { data } = supabase.storage.from('event-media').getPublicUrl(filePath);
+    setEventForm((prev) => ({ ...prev, poster_url: data.publicUrl }));
+    setUploadingPoster(false);
+    flash('ok', 'Poster uploaded from device!');
+  };
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingEvent(true);
@@ -501,16 +533,58 @@ export const Admin: React.FC = () => {
               </div>
             </div>
 
-            <div>
+            <div className="space-y-2.5">
               <label className="mb-1 block text-xs font-bold uppercase">
-                Poster Image Link (Google Drive share link or direct URL)
+                Poster Image (Paste Link or Upload from Device)
               </label>
-              <input
-                value={eventForm.poster_url}
-                onChange={(e) => setEventForm({ ...eventForm, poster_url: e.target.value })}
-                placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
-                className="input-field"
-              />
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  value={eventForm.poster_url}
+                  onChange={(e) => setEventForm({ ...eventForm, poster_url: e.target.value })}
+                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                  className="input-field flex-1"
+                />
+                <label
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#0A0A0A] dark:border-white bg-[#FAF8F5] dark:bg-white/10 px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#0A0A0A] dark:text-white cursor-pointer hover:bg-[#FF5500] hover:text-[#0A0A0A] transition-colors shrink-0 ${
+                    uploadingPoster ? 'opacity-60 pointer-events-none' : ''
+                  }`}
+                >
+                  {uploadingPoster ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" /> Uploading...
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={14} /> Upload from Device
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePosterUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {eventForm.poster_url && (
+                <div className="relative inline-block">
+                  <img
+                    src={toDirectImageUrl(eventForm.poster_url, 600)}
+                    alt="Poster preview"
+                    referrerPolicy="no-referrer"
+                    className="h-24 w-44 rounded-xl border-2 border-[#0A0A0A]/20 dark:border-white/20 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEventForm({ ...eventForm, poster_url: '' })}
+                    className="absolute -top-2 -right-2 rounded-full bg-red-600 p-1 text-white shadow"
+                    title="Remove poster"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
