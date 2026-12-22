@@ -43,6 +43,10 @@ export interface EventItem {
   poster_url?: string | null;
   registration_open?: boolean;
   status?: 'auto' | 'upcoming' | 'live' | 'past';
+  deadline?: string | null;
+  deadline_label?: string | null;
+  original_deadline?: string | null;
+  deadline_extended?: boolean;
   important_links?: EventLink[];
   winners?: EventWinner[];
   media_gallery?: EventMedia[];
@@ -85,7 +89,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     'https://drive.google.com/thumbnail?id=1DvS9wEH3xXF2UAiYeaLPsO4BFhQJ3gGt&sz=w1600',
   logo_url:
     'https://drive.google.com/thumbnail?id=1wdkJtSR43NEMfkN4RMUvarR1NtfoK7vt&sz=w1000',
-  instagram_url: 'https://instagram.com/under25iiitk',
+  instagram_url: 'https://www.instagram.com/under25iiitkottayam?utm_source=ig_web_button_share_sheet&cnvx=ZDNlZDc0MzIxNw==',
   instagram_handle: '@under25iiitk',
   stat_wings: '2',
   stat_teams: '9',

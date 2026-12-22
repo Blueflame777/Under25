@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar,
+  Clock,
   ExternalLink,
   Image as ImageIcon,
   Link2,
@@ -40,6 +41,10 @@ const EMPTY_EVENT_FORM = {
   category: 'Summit',
   status: 'auto' as 'auto' | 'upcoming' | 'live' | 'past',
   event_date: '',
+  deadline: '',
+  deadline_label: 'Registration Deadline',
+  original_deadline: '',
+  deadline_extended: false,
   venue: '',
   poster_url: '',
   description: '',
@@ -89,6 +94,12 @@ export const Admin: React.FC = () => {
   const [eventForm, setEventForm] = useState(EMPTY_EVENT_FORM);
   const [savingEvent, setSavingEvent] = useState(false);
   const [uploadingPoster, setUploadingPoster] = useState(false);
+
+  // Quick Extend Deadline drawer state
+  const [extendingEventId, setExtendingEventId] = useState<string | null>(null);
+  const [extendDraftDate, setExtendDraftDate] = useState('');
+  const [extendDraftLabel, setExtendDraftLabel] = useState('Registration Deadline');
+  const [updatingDeadline, setUpdatingDeadline] = useState(false);
 
   // Team form state
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
@@ -172,6 +183,10 @@ export const Admin: React.FC = () => {
       category: ev.category || 'Summit',
       status: ev.status || 'auto',
       event_date: toDateTimeLocal(ev.event_date),
+      deadline: ev.deadline ? toDateTimeLocal(ev.deadline) : '',
+      deadline_label: ev.deadline_label || 'Registration Deadline',
+      original_deadline: ev.original_deadline || '',
+      deadline_extended: Boolean(ev.deadline_extended),
       venue: ev.venue || '',
       poster_url: ev.poster_url || '',
       description: ev.description || '',
@@ -221,11 +236,40 @@ export const Admin: React.FC = () => {
     e.preventDefault();
     setSavingEvent(true);
 
+    const existingEvent = editingEventId
+      ? events.find((ev) => ev.id === editingEventId)
+      : undefined;
+
+    const parsedDeadline = eventForm.deadline ? new Date(eventForm.deadline) : null;
+    const newDeadlineIso =
+      parsedDeadline && !Number.isNaN(parsedDeadline.getTime())
+        ? parsedDeadline.toISOString()
+        : null;
+
+    let finalOriginalDeadline: string | null = existingEvent?.original_deadline || null;
+    let finalDeadlineExtended = Boolean(existingEvent?.deadline_extended);
+
+    if (!newDeadlineIso) {
+      finalOriginalDeadline = null;
+      finalDeadlineExtended = false;
+    } else if (existingEvent?.deadline) {
+      const prevMs = new Date(existingEvent.deadline).getTime();
+      const nextMs = new Date(newDeadlineIso).getTime();
+      if (nextMs > prevMs) {
+        finalOriginalDeadline = existingEvent.original_deadline || existingEvent.deadline;
+        finalDeadlineExtended = true;
+      }
+    }
+
     const payload = {
       title: eventForm.title.trim(),
       category: eventForm.category.trim() || 'Event',
       status: eventForm.status,
       event_date: new Date(eventForm.event_date).toISOString(),
+      deadline: newDeadlineIso,
+      deadline_label: eventForm.deadline_label.trim() || 'Registration Deadline',
+      original_deadline: finalOriginalDeadline,
+      deadline_extended: finalDeadlineExtended,
       venue: eventForm.venue.trim(),
       poster_url: eventForm.poster_url.trim() || null,
       description: eventForm.description.trim(),
@@ -246,9 +290,115 @@ export const Admin: React.FC = () => {
       return;
     }
 
-    flash('ok', editingEventId ? 'Event updated successfully!' : 'New event published!');
+    flash(
+      'ok',
+      editingEventId
+        ? finalDeadlineExtended && existingEvent?.deadline !== newDeadlineIso
+          ? 'Event updated & deadline extended!'
+          : 'Event updated successfully!'
+        : 'New event published!'
+    );
     resetEventForm();
     await loadAllData(currentRole);
+  };
+
+  // --- QUICK EXTEND / UPDATE DEADLINE HANDLERS ---
+  const openExtendPanel = (ev: EventItem) => {
+    if (extendingEventId === ev.id) {
+      setExtendingEventId(null);
+      return;
+    }
+    setExtendingEventId(ev.id);
+    setExtendDraftDate(ev.deadline ? toDateTimeLocal(ev.deadline) : '');
+    setExtendDraftLabel(ev.deadline_label || 'Registration Deadline');
+  };
+
+  const applyDeadlineUpdate = async (
+    ev: EventItem,
+    newDeadlineIso: string | null,
+    newLabel?: string
+  ) => {
+    setUpdatingDeadline(true);
+
+    let nextOriginal: string | null = ev.original_deadline || null;
+    let nextExtended = Boolean(ev.deadline_extended);
+
+    if (!newDeadlineIso) {
+      nextOriginal = null;
+      nextExtended = false;
+    } else if (ev.deadline) {
+      const prevMs = new Date(ev.deadline).getTime();
+      const nextMs = new Date(newDeadlineIso).getTime();
+      if (nextMs > prevMs) {
+        nextOriginal = ev.original_deadline || ev.deadline;
+        nextExtended = true;
+      }
+    }
+
+    const labelToSave =
+      (newLabel ?? ev.deadline_label ?? 'Registration Deadline').trim() ||
+      'Registration Deadline';
+
+    const { error } = await supabase
+      .from('events')
+      .update({
+        deadline: newDeadlineIso,
+        deadline_label: labelToSave,
+        original_deadline: nextOriginal,
+        deadline_extended: nextExtended,
+      })
+      .eq('id', ev.id);
+
+    setUpdatingDeadline(false);
+
+    if (error) {
+      flash('err', `Could not update deadline: ${error.message}`);
+      return;
+    }
+
+    if (editingEventId === ev.id) {
+      setEventForm((prev) => ({
+        ...prev,
+        deadline: newDeadlineIso ? toDateTimeLocal(newDeadlineIso) : '',
+        deadline_label: labelToSave,
+        original_deadline: nextOriginal || '',
+        deadline_extended: nextExtended,
+      }));
+    }
+
+    setExtendingEventId(null);
+    flash(
+      'ok',
+      !newDeadlineIso
+        ? 'Deadline removed.'
+        : nextExtended
+        ? 'Deadline extended!'
+        : 'Deadline saved!'
+    );
+    await loadAllData(currentRole);
+  };
+
+  const handleQuickAddDays = async (ev: EventItem, days: number) => {
+    const existingMs = ev.deadline ? new Date(ev.deadline).getTime() : NaN;
+    const baseMs =
+      !Number.isNaN(existingMs) && existingMs > Date.now()
+        ? existingMs
+        : Date.now();
+    const nextIso = new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
+    await applyDeadlineUpdate(ev, nextIso, extendDraftLabel);
+  };
+
+  const handleCustomDeadlineSave = async (ev: EventItem) => {
+    if (!extendDraftDate) {
+      flash('err', 'Please pick a valid deadline date and time.');
+      return;
+    }
+    const parsed = new Date(extendDraftDate);
+    if (Number.isNaN(parsed.getTime())) {
+      flash('err', 'Invalid date format.');
+      return;
+    }
+    await applyDeadlineUpdate(ev, parsed.toISOString(), extendDraftLabel);
   };
 
   const handleDeleteEvent = async (id: string, title: string) => {
@@ -261,6 +411,7 @@ export const Admin: React.FC = () => {
       return;
     }
     if (editingEventId === id) resetEventForm();
+    if (extendingEventId === id) setExtendingEventId(null);
     flash('ok', 'Event deleted.');
     await loadAllData(currentRole);
   };
@@ -533,6 +684,70 @@ export const Admin: React.FC = () => {
                   className="input-field"
                 />
               </div>
+            </div>
+
+            {/* OPTIONAL DEADLINE & EXTENSION SECTION */}
+            <div className="rounded-2xl border-2 border-[#0A0A0A]/15 dark:border-white/15 bg-[#FAF8F5]/60 dark:bg-white/5 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FF5500]">
+                  <Clock size={15} /> Deadline (Optional)
+                </span>
+                {eventForm.deadline && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEventForm({
+                        ...eventForm,
+                        deadline: '',
+                        original_deadline: '',
+                        deadline_extended: false,
+                      })
+                    }
+                    className="text-[11px] font-bold uppercase text-red-500 hover:underline"
+                  >
+                    Clear Deadline
+                  </button>
+                )}
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold uppercase text-gray-600 dark:text-gray-400">
+                    Deadline Date &amp; Time
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={eventForm.deadline}
+                    onChange={(e) => setEventForm({ ...eventForm, deadline: e.target.value })}
+                    className="input-field"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold uppercase text-gray-600 dark:text-gray-400">
+                    Deadline Label
+                  </label>
+                  <input
+                    value={eventForm.deadline_label}
+                    onChange={(e) =>
+                      setEventForm({ ...eventForm, deadline_label: e.target.value })
+                    }
+                    placeholder="e.g., Registration Deadline"
+                    className="input-field"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                Moving an existing deadline to a later date automatically marks it as{' '}
+                <strong>Extended</strong> on the website and keeps the original date crossed out.
+              </p>
+
+              {eventForm.deadline_extended && eventForm.original_deadline && (
+                <p className="text-[11px] font-bold text-[#FF5500]">
+                  Previously extended from{' '}
+                  {new Date(eventForm.original_deadline).toLocaleString()}.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2.5">
@@ -833,65 +1048,171 @@ export const Admin: React.FC = () => {
             <div className="space-y-3">
               {events.map((ev) => {
                 const status = resolveEventStatus(ev.event_date, ev.status);
+                const deadlinePassed =
+                  Boolean(ev.deadline) &&
+                  new Date(ev.deadline as string).getTime() < Date.now();
+                const isExtendOpen = extendingEventId === ev.id;
+
                 return (
                   <div
                     key={ev.id}
-                    className="u25-card rounded-2xl bg-white dark:bg-[#141414] p-4 flex items-center justify-between gap-3"
+                    className="u25-card rounded-2xl bg-white dark:bg-[#141414] p-4 space-y-3"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                            status === 'live'
-                              ? 'bg-red-500 text-white'
-                              : status === 'upcoming'
-                              ? 'bg-[#FF5500] text-[#0A0A0A]'
-                              : 'bg-gray-200 dark:bg-white/15 text-gray-800 dark:text-gray-200'
-                          }`}
-                        >
-                          {status}
-                        </span>
-                        {ev.winners && ev.winners.length > 0 && (
-                          <span className="text-[10px] font-bold text-[#FF5500]">
-                            🏆 {ev.winners.length} Winner(s)
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                              status === 'live'
+                                ? 'bg-red-500 text-white'
+                                : status === 'upcoming'
+                                ? 'bg-[#FF5500] text-[#0A0A0A]'
+                                : 'bg-gray-200 dark:bg-white/15 text-gray-800 dark:text-gray-200'
+                            }`}
+                          >
+                            {status}
                           </span>
+                          {ev.deadline_extended && ev.deadline && (
+                            <span className="rounded-md bg-[#0A0A0A] text-[#FF5500] dark:bg-[#FF5500] dark:text-[#0A0A0A] px-2 py-0.5 text-[10px] font-extrabold uppercase">
+                              Extended
+                            </span>
+                          )}
+                          {ev.winners && ev.winners.length > 0 && (
+                            <span className="text-[10px] font-bold text-[#FF5500]">
+                              🏆 {ev.winners.length} Winner(s)
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-bold text-sm text-[#0A0A0A] dark:text-white truncate">
+                          {ev.title}
+                        </div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">
+                          {new Date(ev.event_date).toLocaleDateString()} • {ev.venue}
+                        </div>
+                        {ev.deadline && (
+                          <div
+                            className={`mt-1 flex items-center gap-1 text-[11px] font-bold ${
+                              deadlinePassed
+                                ? 'text-red-500'
+                                : 'text-[#FF5500]'
+                            }`}
+                          >
+                            <Clock size={12} />
+                            <span>
+                              {ev.deadline_label || 'Deadline'}:{' '}
+                              {new Date(ev.deadline).toLocaleString()}
+                              {deadlinePassed ? ' (Closed)' : ''}
+                            </span>
+                          </div>
                         )}
                       </div>
-                      <div className="font-bold text-sm text-[#0A0A0A] dark:text-white truncate">
-                        {ev.title}
-                      </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
-                        {new Date(ev.event_date).toLocaleDateString()} • {ev.venue}
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openExtendPanel(ev)}
+                          className={`rounded-lg p-2 transition-colors ${
+                            isExtendOpen
+                              ? 'bg-[#FF5500] text-[#0A0A0A]'
+                              : 'text-[#0A0A0A] dark:text-white hover:bg-[#FF5500]/15'
+                          }`}
+                          title={ev.deadline ? 'Extend / Edit Deadline' : 'Add Deadline'}
+                        >
+                          <Clock size={15} />
+                        </button>
+                        <Link
+                          to={`/events/${ev.id}`}
+                          className="rounded-lg p-2 hover:bg-[#FF5500]/15"
+                          title="Open Event Page"
+                        >
+                          <ExternalLink size={15} />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => startEditEvent(ev)}
+                          className="rounded-lg p-2 text-[#FF5500] hover:bg-[#FF5500]/15"
+                          title="Edit Event"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEvent(ev.id, ev.title)}
+                            className="rounded-lg p-2 text-red-500 hover:bg-red-500/15"
+                            title="Delete Event"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Link
-                        to={`/events/${ev.id}`}
-                        className="rounded-lg p-2 hover:bg-[#FF5500]/15"
-                        title="Open Event Page"
-                      >
-                        <ExternalLink size={15} />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => startEditEvent(ev)}
-                        className="rounded-lg p-2 text-[#FF5500] hover:bg-[#FF5500]/15"
-                        title="Edit Event"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEvent(ev.id, ev.title)}
-                          className="rounded-lg p-2 text-red-500 hover:bg-red-500/15"
-                          title="Delete Event"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </div>
+                    {/* QUICK EXTEND / ADD DEADLINE DRAWER */}
+                    {isExtendOpen && (
+                      <div className="rounded-xl border-2 border-[#FF5500] bg-[#FAF8F5] dark:bg-white/5 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FF5500]">
+                            {ev.deadline ? 'Extend Deadline' : 'Add Deadline'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setExtendingEventId(null)}
+                            className="text-gray-500 hover:text-[#0A0A0A] dark:hover:text-white"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {[1, 3, 7].map((days) => (
+                            <button
+                              key={days}
+                              type="button"
+                              disabled={updatingDeadline}
+                              onClick={() => handleQuickAddDays(ev, days)}
+                              className="rounded-lg border-2 border-[#0A0A0A] dark:border-white bg-white dark:bg-[#141414] px-2.5 py-1 text-[11px] font-extrabold hover:bg-[#FF5500] hover:text-[#0A0A0A] disabled:opacity-50"
+                            >
+                              +{days} Day{days > 1 ? 's' : ''}
+                            </button>
+                          ))}
+                          {ev.deadline && (
+                            <button
+                              type="button"
+                              disabled={updatingDeadline}
+                              onClick={() => applyDeadlineUpdate(ev, null)}
+                              className="rounded-lg border-2 border-red-500/40 px-2.5 py-1 text-[11px] font-bold text-red-500 hover:bg-red-500/10 disabled:opacity-50"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+
+                        <input
+                          value={extendDraftLabel}
+                          onChange={(e) => setExtendDraftLabel(e.target.value)}
+                          placeholder="Label (e.g., Registration Deadline)"
+                          className="input-field text-xs py-1.5"
+                        />
+
+                        <div className="flex gap-2">
+                          <input
+                            type="datetime-local"
+                            value={extendDraftDate}
+                            onChange={(e) => setExtendDraftDate(e.target.value)}
+                            className="input-field text-xs py-1.5 flex-1"
+                          />
+                          <button
+                            type="button"
+                            disabled={updatingDeadline || !extendDraftDate}
+                            onClick={() => handleCustomDeadlineSave(ev)}
+                            className="rounded-xl bg-[#FF5500] px-3 py-1.5 text-xs font-extrabold text-[#0A0A0A] border-2 border-[#0A0A0A] disabled:opacity-50 shrink-0"
+                          >
+                            {updatingDeadline ? 'Saving...' : 'Save'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

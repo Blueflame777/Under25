@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Calendar,
+  Clock,
   ExternalLink,
   FolderOpen,
   Image as ImageIcon,
@@ -60,6 +61,9 @@ export const EventDetail: React.FC = () => {
   }
 
   const status = resolveEventStatus(event.event_date, event.status);
+  const deadlinePassed =
+    Boolean(event.deadline) &&
+    new Date(event.deadline as string).getTime() < Date.now();
   const links = Array.isArray(event.important_links) ? event.important_links : [];
   const winners = Array.isArray(event.winners) ? event.winners : [];
   const media = Array.isArray(event.media_gallery) ? event.media_gallery : [];
@@ -110,13 +114,18 @@ export const EventDetail: React.FC = () => {
                 ? 'Upcoming Event'
                 : 'Past Event'}
             </span>
+            {event.deadline && event.deadline_extended && (
+              <span className="u25-sticker rounded-md bg-[#0A0A0A] dark:bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-[#FF5500] dark:text-[#0A0A0A]">
+                Deadline Extended
+              </span>
+            )}
           </div>
 
           <h1 className="font-display text-3xl sm:text-5xl font-extrabold leading-tight text-[#0A0A0A] dark:text-white">
             {event.title}
           </h1>
 
-          <div className="flex flex-wrap gap-4 text-sm font-semibold text-gray-700 dark:text-gray-300">
+          <div className="flex flex-wrap gap-3 text-sm font-semibold text-gray-700 dark:text-gray-300">
             <span className="inline-flex items-center gap-2 rounded-xl border-2 border-[#0A0A0A]/15 dark:border-white/15 bg-[#FAF8F5] dark:bg-white/5 px-3.5 py-2">
               <Calendar size={16} className="text-[#FF5500]" />
               {new Date(event.event_date).toLocaleString()}
@@ -125,14 +134,63 @@ export const EventDetail: React.FC = () => {
               <MapPin size={16} className="text-[#FF5500]" />
               {event.venue}
             </span>
+            {event.deadline && (
+              <span
+                className={`inline-flex flex-wrap items-center gap-2 rounded-xl border-2 px-3.5 py-2 ${
+                  deadlinePassed
+                    ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400'
+                    : 'border-[#FF5500] bg-[#FF5500]/10 text-[#0A0A0A] dark:text-white'
+                }`}
+              >
+                <Clock
+                  size={16}
+                  className={deadlinePassed ? 'text-red-500' : 'text-[#FF5500]'}
+                />
+                <span className="font-bold">
+                  {event.deadline_label || 'Registration Deadline'}:
+                </span>
+                {event.deadline_extended && event.original_deadline && (
+                  <span className="line-through opacity-60 text-xs">
+                    {new Date(event.original_deadline).toLocaleString()}
+                  </span>
+                )}
+                <span>{new Date(event.deadline).toLocaleString()}</span>
+                {deadlinePassed && (
+                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                    Closed
+                  </span>
+                )}
+              </span>
+            )}
           </div>
 
-          {status === 'upcoming' && (
-            <div className="inline-block rounded-2xl bg-[#0A0A0A] p-4 text-white">
-              <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[#FF5500]">
-                Starts In
-              </div>
-              <Countdown targetDate={event.event_date} />
+          {/* COUNTDOWNS */}
+          {(status === 'upcoming' || (event.deadline && !deadlinePassed && status !== 'past')) && (
+            <div className="flex flex-wrap gap-4">
+              {status === 'upcoming' && (
+                <div className="inline-block rounded-2xl bg-[#0A0A0A] p-4 text-white">
+                  <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[#FF5500]">
+                    Event Starts In
+                  </div>
+                  <Countdown targetDate={event.event_date} />
+                </div>
+              )}
+
+              {event.deadline && !deadlinePassed  && (
+                <div className="inline-block rounded-2xl border-2 border-[#FF5500] bg-[#0A0A0A] p-4 text-white">
+                  <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#FF5500]">
+                    <span>
+                      {event.deadline_label || 'Deadline'} Closes In
+                    </span>
+                    {event.deadline_extended && (
+                      <span className="rounded bg-[#FF5500] px-1.5 py-0.5 text-[9px] font-extrabold text-[#0A0A0A]">
+                        Extended
+                      </span>
+                    )}
+                  </div>
+                  <Countdown targetDate={event.deadline} />
+                </div>
+              )}
             </div>
           )}
 
